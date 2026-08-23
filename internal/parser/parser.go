@@ -54,15 +54,18 @@ func Parse(text string) (*Design, error) {
 				Frequency: freq,
 				Kind:      model.ClockPrimary,
 			}
-			if len(fields) >= 4 {
-				if phase, err := strconv.ParseFloat(fields[3], 64); err == nil {
-					cd.Phase = phase
-				}
-			}
-			for _, f := range fields[4:] {
+			phaseSet := false
+			for _, f := range fields[3:] {
 				if strings.HasPrefix(f, "derived:") {
 					cd.Kind = model.ClockDerived
 					cd.ParentID = strings.TrimPrefix(f, "derived:")
+					continue
+				}
+				if !phaseSet {
+					if phase, err := strconv.ParseFloat(f, 64); err == nil {
+						cd.Phase = phase
+						phaseSet = true
+					}
 				}
 			}
 			d.Clocks = append(d.Clocks, cd)

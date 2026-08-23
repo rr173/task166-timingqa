@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	_ "embed"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -10,6 +11,9 @@ import (
 	"task166-timingqa/internal/model"
 	"task166-timingqa/internal/service"
 )
+
+//go:embed web/index.html
+var reviewWorkbench []byte
 
 // Server 是 HTTP 服务。
 type Server struct {
@@ -31,6 +35,9 @@ func (s *Server) Handler() http.Handler {
 
 // routes 注册全部路由，前缀统一为 /api。
 func (s *Server) routes() {
+	// 审查工作台是面向工程师的入口；具体业务数据仍通过同源 JSON API 获取。
+	s.mux.HandleFunc("GET /", s.handleReviewWorkbench)
+
 	// 健康与统计
 	s.mux.HandleFunc("GET /api/health", s.handleHealth)
 	s.mux.HandleFunc("GET /api/stats", s.handleStats)
@@ -73,6 +80,12 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/bundles", s.handleListBundles)
 	s.mux.HandleFunc("GET /api/bundles/{id}", s.handleGetBundle)
 	s.mux.HandleFunc("POST /api/bundles/{id}/replace", s.handleReplaceBundle)
+}
+
+func (s *Server) handleReviewWorkbench(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(reviewWorkbench)
 }
 
 // handleHealth 健康检查。
