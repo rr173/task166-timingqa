@@ -3,6 +3,7 @@
 package smoke
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -122,9 +123,18 @@ func roundOne(dbPath string) error {
 	if d1.Status != model.DecisionApproved {
 		return fmt.Errorf("决定未批准")
 	}
-	// 8. 版本冲突：旧版本号提交应被拒绝
-	if _, err := app.Review.Submit(r1.ID, 1, model.DecisionRework, "bob", "过期版本"); err != model.ErrConflict {
-		return fmt.Errorf("期望版本冲突，得到 %v", err)
+	// 8. 版本冲突：旧版本号提交应被拒绝，且接口明确返回冲突（陈旧审查不覆盖已有结论）
+	_, err = app.Review.Submit(r1.ID, 1, model.DecisionRework, "bob", "过期版本")
+	if !errors.Is(err, model.ErrConflict) {
+		return fmt.Errorf("期望版本冲突 (ErrConflict)，得到 %v", err)
+	}
+	// 冲突响应应携带已有最新决定，且不覆盖 alice 的批准
+	hist, err := app.Review.History(r1.ID)
+	if err != nil {
+		return fmt.Errorf("history: %w", err)
+	}
+	if len(hist) != 1 || hist[0].Status != model.DecisionApproved || hist[0].Reviewer != "alice" {
+		return fmt.Errorf("陈旧审查覆盖了已有结论: %+v", hist)
 	}
 	// 9. 分析路径证明
 	bundle, err := app.Path.Analyze(sn.ID)

@@ -4,6 +4,7 @@ package httpapi
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"time"
@@ -117,6 +118,15 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 
 func writeErr(w http.ResponseWriter, err error) {
 	code := statusFromErr(err)
+	// 审查版本冲突：连同已有最新决定作为冲突上下文明确返回，陈旧审查不覆盖已有结论。
+	var ce *model.ConflictError
+	if errors.As(err, &ce) {
+		writeJSON(w, code, map[string]any{
+			"error":    err.Error(),
+			"conflict": ce.Detail,
+		})
+		return
+	}
 	writeJSON(w, code, map[string]any{"error": err.Error()})
 }
 
@@ -127,6 +137,8 @@ func statusFromErr(err error) int {
 		return http.StatusOK
 	case err == model.ErrNotFound:
 		return http.StatusNotFound
+	case errors.Is(err, model.ErrConflict):
+		return http.StatusConflict
 	case err == model.ErrImmutableBundle:
 		return http.StatusConflict
 	case err == model.ErrInvalidState,

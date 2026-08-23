@@ -32,7 +32,8 @@ func New(d decisionStore, r ruleStore) *Service {
 
 // Submit 提交一次审查决定。
 // expectedVersion 为客户端携带的规则版本；若与服务端当前版本不一致，
-// 说明并发审查已发生，返回 ErrConflict，后提交不得覆盖前一决定。
+// 说明并发审查已发生，返回 *model.ConflictError（errors.Is 为 ErrConflict），
+// 后提交的陈旧审查不得覆盖前一决定，且冲突上下文（已有最新决定）随错误返回。
 func (s *Service) Submit(ruleID string, expectedVersion int, decision model.Decision) (*model.Decision, error) {
 	rule, err := s.rules.GetRule(ruleID)
 	if err != nil {
@@ -42,12 +43,18 @@ func (s *Service) Submit(ruleID string, expectedVersion int, decision model.Deci
 		return nil, model.ErrInvalidState
 	}
 	if expectedVersion != rule.Version {
+		// 版本不一致：另一位审查者已基于更新版本提交决定。
+		// 查询已有最新决定，连同版本差异作为冲突上下文返回；不写入任何决定、不推进状态。
 		latest, lerr := s.decisions.LatestDecision(ruleID)
 		if lerr != nil {
 			return nil, lerr
 		}
-		_ = latest // 冲突信息由上层展示
-		return nil, model.ErrInvalidState
+		return nil, &model.ConflictError{Detail: model.ConflictDetail{
+			RuleID:          ruleID,
+			ExpectedVersion: expectedVersion,
+			CurrentVersion:  rule.Version,
+			Latest:          latest,
+		}}
 	}
 	// 校验决定状态
 	switch decision.Status {

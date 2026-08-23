@@ -12,7 +12,7 @@ import (
 // 领域错误：所有业务校验失败都返回这些哨兵错误，HTTP 层据此映射状态码。
 var (
 	ErrNotFound          = errors.New("资源不存在")
-	ErrConflict          = ErrInvalidState
+	ErrConflict          = errors.New("审查版本冲突：陈旧审查不能覆盖已有结论")
 	ErrInvalidState      = errors.New("实体状态不允许该操作")
 	ErrUnknownEndpoint   = errors.New("规则引用了未知端点或时钟域")
 	ErrCrossSnapshot     = errors.New("规则跨越了不同设计快照")
@@ -97,6 +97,26 @@ func ErrWrap(op string, err error) error {
 	}
 	return fmt.Errorf("%s: %w", op, err)
 }
+
+// ConflictDetail 携带审查版本冲突的上下文，供接口明确返回冲突。
+type ConflictDetail struct {
+	RuleID          string    `json:"rule_id"`
+	ExpectedVersion int       `json:"expected_version"` // 客户端携带的版本（陈旧）
+	CurrentVersion  int       `json:"current_version"`  // 服务端当前版本
+	Latest          *Decision `json:"latest,omitempty"` // 已存在的最新决定，陈旧审查不得覆盖
+}
+
+// ConflictError 包装 ErrConflict 并携带冲突上下文。
+// 审查版本冲突时返回，确保陈旧审查既不覆盖已有结论，又能向接口明确返回冲突。
+type ConflictError struct {
+	Detail ConflictDetail
+}
+
+// Error 实现 error 接口。
+func (e *ConflictError) Error() string { return ErrConflict.Error() }
+
+// Unwrap 暴露哨兵错误，使 errors.Is(err, ErrConflict) 成立。
+func (e *ConflictError) Unwrap() error { return ErrConflict }
 
 // NewID 生成全局唯一 ID（时间戳 + 加密随机后缀）。
 func NewID() string {
