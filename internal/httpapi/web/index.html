@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TimingQA · 时序例外审查</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, "PingFang SC", system-ui, sans-serif; background: #f3f6fb; color: #172033; }
+    body { max-width: 1180px; margin: 0 auto; padding: 32px 20px 56px; }
+    header { display: flex; gap: 18px; align-items: baseline; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 26px; } h2 { font-size: 17px; margin: 0 0 12px; }
+    header p, .hint { color: #5b6678; margin: 0; } .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px,1fr)); gap: 16px; }
+    section { background: white; border: 1px solid #dbe3f0; border-radius: 12px; padding: 18px; box-shadow: 0 2px 9px #263a5c0d; }
+    label { display:block; margin: 10px 0 5px; font-size: 13px; font-weight: 600; }
+    input, textarea, select, button { font: inherit; box-sizing: border-box; } input, textarea, select { width:100%; border:1px solid #b9c6db; border-radius:7px; padding:8px; background:white; }
+    textarea { min-height: 130px; resize: vertical; } button { border:0; border-radius:7px; padding:8px 11px; color:white; background:#2763c5; cursor:pointer; margin: 10px 6px 0 0; }
+    button.secondary { background:#53637a; } pre { background:#101827; color:#d9e8ff; padding:13px; border-radius:8px; overflow:auto; min-height:70px; white-space:pre-wrap; }
+    .wide { grid-column: 1 / -1; } .status { font-size:13px; color:#0e6b42; margin:10px 0 0; }
+  </style>
+</head>
+<body>
+  <header><h1>时序例外路径审查</h1><p>加载设计，查看时钟关系、路径证明和规则范围。</p></header>
+  <div class="grid">
+    <section>
+      <h2>1. 创建设计快照</h2>
+      <label for="snapshot-name">名称</label><input id="snapshot-name" value="review-snapshot">
+      <label for="design">设计文本</label><textarea id="design" spellcheck="false">clock clk_a 100 0
+clock clk_b 200 0
+reg ra clk_a
+comb c1
+reg rb clk_b critical
+edge ra c1 80
+edge c1 rb 100</textarea>
+      <button id="create">创建并载入</button><span id="create-status" class="status"></span>
+    </section>
+    <section>
+      <h2>2. 选择并检查快照</h2>
+      <label for="snapshot">快照</label><select id="snapshot"></select>
+      <button id="refresh" class="secondary">刷新快照列表</button>
+      <button id="reviewable">置为可审查</button>
+      <button id="enumerate">枚举路径</button>
+      <button id="analyze">分析遮蔽</button>
+      <p class="hint">操作结果和当前快照的拓扑、路径、规则将显示在下方。</p>
+    </section>
+    <section>
+      <h2>3. 提交例外规则</h2>
+      <label for="rule-type">类型</label><select id="rule-type"><option value="false_path">false_path</option><option value="multicycle">multicycle</option><option value="max_delay">max_delay</option></select>
+      <label for="from-ref">起点（节点名或 clock:时钟名）</label><input id="from-ref" value="ra">
+      <label for="to-ref">终点（节点名或 clock:时钟名）</label><input id="to-ref" value="rb">
+      <label for="reason">审查理由</label><input id="reason" value="跨时钟域例外待审">
+      <button id="submit-rule">提交规则</button>
+    </section>
+    <section>
+      <h2>4. 审查决定</h2>
+      <label for="rule-id">规则 ID</label><input id="rule-id" placeholder="从下方规则结果复制">
+      <label for="rule-version">规则版本</label><input id="rule-version" type="number" value="1">
+      <label for="reviewer">审查者</label><input id="reviewer" value="reviewer">
+      <button id="approve">批准</button><button id="rework" class="secondary">要求缩小</button>
+      <p class="hint">版本不一致会返回冲突，避免后提交覆盖已完成的决定。</p>
+    </section>
+    <section class="wide"><h2>审查数据</h2><pre id="output">点击“刷新快照列表”开始。</pre></section>
+  </div>
+  <script>
+    const $ = id => document.getElementById(id);
+    const output = value => $('output').textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+    const api = async (path, options = {}) => {
+      const response = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || response.statusText);
+      return body;
+    };
+    const selected = () => $('snapshot').value;
+    async function refreshSnapshots() {
+      const snapshots = await api('/api/snapshots');
+      $('snapshot').replaceChildren(...snapshots.map(s => new Option(`${s.name} · ${s.status}`, s.id)));
+      if (snapshots.length) await inspect(); else output('还没有快照。请先创建并载入设计。');
+    }
+    async function inspect() {
+      const id = selected(); if (!id) return;
+      const [graph, paths, rules] = await Promise.all([
+        api(`/api/snapshots/${id}/graph`), api(`/api/snapshots/${id}/paths`), api(`/api/snapshots/${id}/rules`)
+      ]);
+      output({ graph, paths, rules });
+    }
+    async function run(action) { try { const result = await action(); output(result); await refreshSnapshots(); } catch (error) { output(`请求失败：${error.message}`); } }
+    $('refresh').onclick = () => run(refreshSnapshots);
+    $('snapshot').onchange = () => run(inspect);
+    $('create').onclick = () => run(async () => {
+      const design = $('design').value;
+      const snapshot = await api('/api/snapshots', { method:'POST', body:JSON.stringify({ name:$('snapshot-name').value, description:'通过审查工作台创建', design }) });
+      await api(`/api/snapshots/${snapshot.id}/load`, { method:'POST', body:JSON.stringify({ design }) });
+      $('create-status').textContent = `已创建 ${snapshot.id}`;
+      return snapshot;
+    });
+    $('reviewable').onclick = () => run(() => api(`/api/snapshots/${selected()}/reviewable`, { method:'POST' }));
+    $('enumerate').onclick = () => run(() => api(`/api/snapshots/${selected()}/enumerate`, { method:'POST', body:JSON.stringify({ batch:100 }) }));
+    $('analyze').onclick = () => run(() => api(`/api/snapshots/${selected()}/analyze`, { method:'POST' }));
+    $('submit-rule').onclick = () => run(async () => {
+      const rule = await api('/api/rules', { method:'POST', body:JSON.stringify({ snapshot_id:selected(), type:$('rule-type').value, from_ref:$('from-ref').value, to_ref:$('to-ref').value, reason:$('reason').value }) });
+      $('rule-id').value = rule.id; $('rule-version').value = rule.version; return rule;
+    });
+    function review(status) { return run(() => api(`/api/rules/${$('rule-id').value}/review`, { method:'POST', body:JSON.stringify({ version:Number($('rule-version').value), status, reviewer:$('reviewer').value, comment:status === 'approved' ? '路径证据已确认' : '请缩小规则范围' }) })); }
+    $('approve').onclick = () => review('approved'); $('rework').onclick = () => review('rework');
+    refreshSnapshots().catch(error => output(`加载失败：${error.message}`));
+  </script>
+</body>
+</html>
