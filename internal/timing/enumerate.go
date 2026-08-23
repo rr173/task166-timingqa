@@ -32,7 +32,8 @@ func Enumerate(g *Graph, startPos, batch int, maxDepth int) (*EnumerateResult, e
 		paths := enumerateFrom(g, start, maxDepth)
 		res.Paths = append(res.Paths, paths...)
 	}
-	res.NextPos = startPos
+	// 游标前进到本批结束位置，重启后从此处续跑，避免重复枚举已完成起点。
+	res.NextPos = end
 	res.Done = end >= len(starters)
 	return res, nil
 }

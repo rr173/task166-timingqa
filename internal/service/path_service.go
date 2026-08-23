@@ -75,7 +75,8 @@ func (s *PathService) Enumerate(snapshotID string, batch int) (*model.Cursor, in
 		}
 		added++
 	}
-	cur.Position = cur.Position
+	// 游标前进到本批结束位置，重启后续跑而非从零重枚举。
+	cur.Position = res.NextPos
 	cur.Total = res.Total
 	cur.Done = res.Done
 	cur.UpdatedAt = s.now()

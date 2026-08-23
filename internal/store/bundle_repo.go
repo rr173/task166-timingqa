@@ -18,7 +18,7 @@ func (s *Store) UpsertCursor(c *model.Cursor) error {
 		`INSERT INTO cursors(id,snapshot_id,position,total,done,updated_at)
 		 VALUES(?,?,?,?,?,?)
 		 ON CONFLICT(snapshot_id) DO UPDATE SET
-			position=0, total=excluded.total,
+			position=excluded.position, total=excluded.total,
 			done=excluded.done, updated_at=excluded.updated_at`,
 		c.ID, c.SnapshotID, c.Position, c.Total, done, now())
 	if err != nil {
