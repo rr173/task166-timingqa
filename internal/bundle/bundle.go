@@ -118,7 +118,8 @@ func (s *Service) Replace(oldID string, req model.BundleIssue) (*model.Bundle, e
 		req.Name = old.Name + "-rev2"
 	}
 	if len(req.RuleIDs) == 0 {
-		req.RuleIDs = nil
+		// 省略规则列表时，沿用旧包已审核通过的规则集合，避免新包丢失原规则
+		req.RuleIDs = append([]string(nil), old.RuleIDs...)
 	}
 	newBundle, err := s.Issue(req)
 	if err != nil {

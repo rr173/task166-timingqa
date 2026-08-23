@@ -51,9 +51,6 @@ func (s *Server) handleReplaceBundle(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, model.ErrInvalidInput)
 		return
 	}
-	if len(req.RuleIDs) == 0 {
-		req.RuleIDs = nil
-	}
 	b, err := s.app.Bundle.Replace(id, req)
 	if err != nil {
 		writeErr(w, err)

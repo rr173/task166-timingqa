@@ -27,9 +27,6 @@ func (s *BundleService) Issue(req model.BundleIssue) (*model.Bundle, error) {
 
 // Replace 以新包替代旧包。
 func (s *BundleService) Replace(oldID string, req model.BundleIssue) (*model.Bundle, error) {
-	if len(req.RuleIDs) == 0 {
-		req.RuleIDs = nil
-	}
 	return s.bundle.Replace(oldID, req)
 }
 
