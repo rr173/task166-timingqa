@@ -15,29 +15,26 @@ reg rb clk_b critical
 edge ra c1 80
 edge c1 rb 100`
 
-func TestSubmitSameRuleTextIsScopedToSnapshot(t *testing.T) {
+func TestSubmitSameRuleTextIsIdempotentWithinSnapshot(t *testing.T) {
 	st, err := store.Open("")
 	if err != nil {
 		t.Fatalf("Open() error = %v", err)
 	}
 	defer st.Close()
 	app := New(st)
-	first := createReviewableSnapshot(t, app, "first")
-	second := createReviewableSnapshot(t, app, "second")
+	snapshot := createReviewableSnapshot(t, app, "review")
 
-	input := RuleInput{Type: model.RuleTypeFalsePath, FromRef: "ra", ToRef: "rb"}
-	input.SnapshotID = first.ID
+	input := RuleInput{SnapshotID: snapshot.ID, Type: model.RuleTypeFalsePath, FromRef: "ra", ToRef: "rb"}
 	ruleOne, err := app.Rule.Submit(input)
 	if err != nil {
 		t.Fatalf("first Submit() error = %v", err)
 	}
-	input.SnapshotID = second.ID
 	ruleTwo, err := app.Rule.Submit(input)
 	if err != nil {
 		t.Fatalf("second Submit() error = %v", err)
 	}
-	if ruleOne.ID == ruleTwo.ID || ruleTwo.SnapshotID != second.ID {
-		t.Fatalf("rules were incorrectly shared across snapshots: first=%+v second=%+v", ruleOne, ruleTwo)
+	if ruleOne.ID != ruleTwo.ID || ruleTwo.SnapshotID != snapshot.ID {
+		t.Fatalf("same snapshot rule submission was not idempotent: first=%+v second=%+v", ruleOne, ruleTwo)
 	}
 }
 
