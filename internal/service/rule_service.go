@@ -77,11 +77,11 @@ func (s *RuleService) Submit(in RuleInput) (*model.Rule, error) {
 			return nil, model.ErrUnknownEndpoint
 		}
 	}
-	// 文本与哈希
+	// 文本与哈希：哈希参与快照标识，同一文本在不同快照是不同审查对象
 	text := BuildRuleText(in)
-	hash := model.NewRuleHash("", text)
-	if existing, err := s.repo.GetRuleByHash("", hash); err == nil {
-		// 幂等：返回既有草稿/规则
+	hash := model.NewRuleHash(in.SnapshotID, text)
+	if existing, err := s.repo.GetRuleByHash(in.SnapshotID, hash); err == nil {
+		// 幂等：返回本快照内既有草稿/规则（不得跨快照复用）
 		return existing, nil
 	}
 	// 空覆盖预检：该规则是否至少匹配一条路径

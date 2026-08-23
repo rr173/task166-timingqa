@@ -38,6 +38,55 @@ func TestSubmitSameRuleTextIsIdempotentWithinSnapshot(t *testing.T) {
 	}
 }
 
+// TestSubmitSameRuleTextAcrossSnapshotsMustNotReuse 断言：两份不同设计快照提交文字
+// 相同的时序例外规则时，第二条必须各自落库，不得复用第一份快照的规则记录。
+func TestSubmitSameRuleTextAcrossSnapshotsMustNotReuse(t *testing.T) {
+	st, err := store.Open("")
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer st.Close()
+	app := New(st)
+
+	snapA := createReviewableSnapshot(t, app, "snapA")
+	snapB := createReviewableSnapshot(t, app, "snapB")
+
+	inputA := RuleInput{SnapshotID: snapA.ID, Type: model.RuleTypeFalsePath, FromRef: "ra", ToRef: "rb"}
+	ruleA, err := app.Rule.Submit(inputA)
+	if err != nil {
+		t.Fatalf("Submit snapA() error = %v", err)
+	}
+	// 第二份快照提交完全相同的规则文本
+	inputB := RuleInput{SnapshotID: snapB.ID, Type: model.RuleTypeFalsePath, FromRef: "ra", ToRef: "rb"}
+	ruleB, err := app.Rule.Submit(inputB)
+	if err != nil {
+		t.Fatalf("Submit snapB() error = %v", err)
+	}
+	if ruleA.ID == ruleB.ID {
+		t.Fatalf("第二份快照复用了第一份快照的规则记录: ruleA.ID=ruleB.ID=%s", ruleA.ID)
+	}
+	if ruleA.SnapshotID != snapA.ID || ruleB.SnapshotID != snapB.ID {
+		t.Fatalf("规则归属错误: ruleA.snap=%s want=%s, ruleB.snap=%s want=%s",
+			ruleA.SnapshotID, snapA.ID, ruleB.SnapshotID, snapB.ID)
+	}
+	// 各自快照列表中只能看到自己的规则
+	rulesA, err := app.Rule.List(snapA.ID)
+	if err != nil {
+		t.Fatalf("List snapA() error = %v", err)
+	}
+	rulesB, err := app.Rule.List(snapB.ID)
+	if err != nil {
+		t.Fatalf("List snapB() error = %v", err)
+	}
+	if len(rulesA) != 1 || rulesA[0].ID != ruleA.ID {
+		t.Fatalf("快照A规则列表异常: %+v", rulesA)
+	}
+	if len(rulesB) != 1 || rulesB[0].ID != ruleB.ID {
+		t.Fatalf("快照B规则列表异常: %+v", rulesB)
+	}
+}
+
+
 func createReviewableSnapshot(t *testing.T, app *App, name string) *model.Snapshot {
 	t.Helper()
 	sn, err := app.Snapshot.Create(name, "test", isolatedRuleDesign)

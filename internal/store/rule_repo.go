@@ -22,9 +22,11 @@ func (s *Store) CreateRule(r *model.Rule) error {
 }
 
 // GetRuleByHash 在同一快照内按文本哈希查规则（幂等：重复提交返回既有草稿）。
-func (s *Store) GetRuleByHash(_ string, hash string) (*model.Rule, error) {
+// 规则只属于创建它的设计快照，故查询必须同时约束 snapshot_id 与 hash。
+func (s *Store) GetRuleByHash(snapshotID, hash string) (*model.Rule, error) {
 	return s.getRule(`SELECT id,snapshot_id,type,from_ref,to_ref,clock_ref,cycles,max_delay_ps,
-		reason,text,hash,status,version,created_at,updated_at FROM rules WHERE hash=?`, hash)
+		reason,text,hash,status,version,created_at,updated_at FROM rules
+		WHERE snapshot_id=? AND hash=?`, snapshotID, hash)
 }
 
 // GetRule 按 ID 查规则。

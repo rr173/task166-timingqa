@@ -106,7 +106,7 @@ func (s *Store) migrate() error {
 			updated_at TEXT NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_rules_snapshot ON rules(snapshot_id)`,
-		`CREATE INDEX IF NOT EXISTS idx_rules_hash ON rules(hash)`,
+		`CREATE INDEX IF NOT EXISTS idx_rules_hash ON rules(snapshot_id, hash)`,
 		`CREATE TABLE IF NOT EXISTS decisions (
 			id TEXT PRIMARY KEY,
 			rule_id TEXT NOT NULL,
