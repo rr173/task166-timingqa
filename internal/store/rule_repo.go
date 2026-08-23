@@ -21,10 +21,10 @@ func (s *Store) CreateRule(r *model.Rule) error {
 	return nil
 }
 
-// GetRuleByHash 按文本哈希查规则（幂等：重复提交返回既有草稿）。
-func (s *Store) GetRuleByHash(hash string) (*model.Rule, error) {
+// GetRuleByHash 在同一快照内按文本哈希查规则（幂等：重复提交返回既有草稿）。
+func (s *Store) GetRuleByHash(snapshotID, hash string) (*model.Rule, error) {
 	return s.getRule(`SELECT id,snapshot_id,type,from_ref,to_ref,clock_ref,cycles,max_delay_ps,
-		reason,text,hash,status,version,created_at,updated_at FROM rules WHERE hash=?`, hash)
+		reason,text,hash,status,version,created_at,updated_at FROM rules WHERE snapshot_id=? AND hash=?`, snapshotID, hash)
 }
 
 // GetRule 按 ID 查规则。
@@ -33,8 +33,8 @@ func (s *Store) GetRule(id string) (*model.Rule, error) {
 		reason,text,hash,status,version,created_at,updated_at FROM rules WHERE id=?`, id)
 }
 
-func (s *Store) getRule(query string, arg any) (*model.Rule, error) {
-	row := s.db.QueryRow(query, arg)
+func (s *Store) getRule(query string, args ...any) (*model.Rule, error) {
+	row := s.db.QueryRow(query, args...)
 	var r model.Rule
 	var created, updated string
 	if err := row.Scan(&r.ID, &r.SnapshotID, &r.Type, &r.FromRef, &r.ToRef, &r.ClockRef,

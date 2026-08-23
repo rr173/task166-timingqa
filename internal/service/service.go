@@ -56,7 +56,7 @@ type GraphRepo interface {
 
 type RuleRepo interface {
 	CreateRule(r *model.Rule) error
-	GetRuleByHash(hash string) (*model.Rule, error)
+	GetRuleByHash(snapshotID, hash string) (*model.Rule, error)
 	GetRule(id string) (*model.Rule, error)
 	ListRules(snapshotID string) ([]model.Rule, error)
 	UpdateRuleStatus(id, status string) error

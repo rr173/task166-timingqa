@@ -79,8 +79,8 @@ func (s *RuleService) Submit(in RuleInput) (*model.Rule, error) {
 	}
 	// 文本与哈希
 	text := BuildRuleText(in)
-	hash := model.NewRuleHash(text)
-	if existing, err := s.repo.GetRuleByHash(hash); err == nil {
+	hash := model.NewRuleHash(in.SnapshotID, text)
+	if existing, err := s.repo.GetRuleByHash(in.SnapshotID, hash); err == nil {
 		// 幂等：返回既有草稿/规则
 		return existing, nil
 	}
